@@ -1,0 +1,6 @@
+.venv/
+.vscode/
+downloads/
+
+__pycache__/
+*.py

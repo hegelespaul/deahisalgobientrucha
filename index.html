@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <title>De ahí salgo bien trucha</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: black;
+      cursor: none;
+    }
+
+    #videoContainer {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    video {
+      display: none;
+    }
+
+    #karaokeText {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 5em;
+      font-weight: bold;
+      color: white;
+      font-family: 'Times New Roman', Times, serif;
+      z-index: 10;
+      text-align: center;
+      line-height: 1.2;
+      text-shadow: 1px 1px 2px black, 2px 2px 4px black, 3px 3px 6px black;
+      transition: color 0.5s ease;
+      /* display: none; */
+    }
+
+    #wordCanvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    #startOverlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: black;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 20;
+      cursor: pointer;
+      color: white;
+      font-size: 2em;
+      font-family: sans-serif;
+      text-align: center;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="videoContainer">
+    <video id="video1" muted crossorigin="anonymous"></video>
+    <video id="video2" muted crossorigin="anonymous"></video>
+    <canvas id="wordCanvas"></canvas>
+    <div id="karaokeText"></div>
+  </div>
+
+  <audio id="audioPlayer"></audio>
+
+  <div id="startOverlay">Presiona espacio o haz click para empezar</div>
+
+  <script>
+    // Video list
+    const folderVideos = [];
+    for (let i = 1; i <= 90; i++) {
+      folderVideos.push(`https://hepedroza.com/trucha/videos_output/video${String(i).padStart(2, "0")}.mp4`);
+    }
+    const intervalSeconds = 30;
+
+    const video1 = document.getElementById("video1");
+    const video2 = document.getElementById("video2");
+    let activeVideo = video1;
+    let nextVideo = video2;
+
+    // Karaoke setup
+    let allLines = [];
+    fetch('narcocorridos_letras.json')
+      .then(r => r.json())
+      .then(data => {
+        data.forEach(song => {
+          const lines = song.lyrics.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+          allLines = allLines.concat(lines);
+        });
+      });
+
+    const karaokeDiv = document.getElementById("karaokeText");
+
+    // Random video helper
+    function getRandomVideo() {
+      return folderVideos[Math.floor(Math.random() * folderVideos.length)];
+    }
+
+    function setRandomStart(video) {
+      video.onloadedmetadata = () => {
+        const randomTime = (0.1 + Math.random() * 0.8) * video.duration;
+        video.currentTime = randomTime;
+      };
+    }
+
+    // Word canvas rendering optimized
+    const canvas = document.getElementById("wordCanvas");
+    const ctx = canvas.getContext("2d");
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const tempCanvas = document.createElement("canvas");
+    const tctx = tempCanvas.getContext("2d");
+    tempCanvas.width = 320 * 0.43;
+    tempCanvas.height = 180 * 0.43;
+
+    let wordGrid = [];
+
+    function refreshWordGrid() {
+      if (!allLines.length) return;
+      wordGrid = [];
+      for (let y = 0; y < tempCanvas.height; y++) {
+        let row = [];
+        for (let x = 0; x < tempCanvas.width; x++) {
+          row.push(allLines[Math.floor(Math.random() * allLines.length)]);
+        }
+        wordGrid.push(row);
+      }
+    }
+    setInterval(refreshWordGrid, 3000);
+
+    function drawVideoAsWords(video) {
+      if (!allLines.length || video.paused || video.ended) return;
+
+      tctx.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
+      const frame = tctx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+      const pixels = frame.data;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const cellW = canvas.width / tempCanvas.width;
+      const cellH = canvas.height / tempCanvas.height;
+      ctx.font = `${Math.min(cellW, cellH)}px Times New Roman`;
+
+      for (let y = 0; y < tempCanvas.height; y++) {
+        for (let x = 0; x < tempCanvas.width; x++) {
+          const idx = (y * tempCanvas.width + x) * 4;
+          const r = pixels[idx];
+          const g = pixels[idx + 1];
+          const b = pixels[idx + 2];
+
+          const word = wordGrid[y]?.[x] || "";
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillText(word, x * cellW + cellW / 2, y * cellH + cellH / 2);
+        }
+      }
+    }
+
+    function renderLoop() {
+      drawVideoAsWords(activeVideo);
+      requestAnimationFrame(renderLoop);
+    }
+
+    // Switch video without glitch
+    function switchVideo() {
+      const newSrc = getRandomVideo();
+      nextVideo.src = newSrc;
+      setRandomStart(nextVideo);
+      nextVideo.play();
+
+      activeVideo.pause();
+      [activeVideo, nextVideo] = [nextVideo, activeVideo];
+    }
+
+    // Audio playlist
+    const audioPlaylist = [
+      "https://hepedroza.com/trucha/audios/01.mp3",
+      "https://hepedroza.com/trucha/audios/02.mp3",
+      "https://hepedroza.com/trucha/audios/03.mp3",
+      "https://hepedroza.com/trucha/audios/04.mp3",
+      "https://hepedroza.com/trucha/audios/05.mp3",
+      "https://hepedroza.com/trucha/audios/06.mp3"
+    ];
+    let remainingTracks = [...audioPlaylist];
+    const audioPlayer = document.getElementById("audioPlayer");
+
+    function playNextAudio() {
+      if (remainingTracks.length === 0) remainingTracks = [...audioPlaylist];
+      const index = Math.floor(Math.random() * remainingTracks.length);
+      const nextTrack = remainingTracks.splice(index, 1)[0];
+      audioPlayer.src = nextTrack;
+      audioPlayer.play();
+    }
+    audioPlayer.addEventListener("ended", playNextAudio);
+
+    // Start function
+      // Start function
+    function startExperience() {
+      const docEl = document.documentElement;
+      if (docEl.requestFullscreen) docEl.requestFullscreen();
+      else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+      else if (docEl.msRequestFullscreen) docEl.msRequestFullscreen();
+
+      const overlay = document.getElementById("startOverlay");
+      if (overlay) overlay.remove();
+
+      activeVideo.src = getRandomVideo();
+      setRandomStart(activeVideo);
+      activeVideo.play();
+
+      setInterval(switchVideo, intervalSeconds * 1000);
+
+      // Karaoke color transition
+      const colors = ["limegreen", "white", "red"];
+      let colorIndex = 0;
+
+      setInterval(() => {
+        if (allLines.length > 0) {
+          const ri = Math.floor(Math.random() * allLines.length);
+          karaokeDiv.textContent = allLines[ri];
+          karaokeDiv.style.color = colors[colorIndex];
+          colorIndex = (colorIndex + 1) % colors.length;
+        }
+      }, 5000);
+
+      playNextAudio();
+      refreshWordGrid();
+      renderLoop();
+    }
+
+    // Auto-start after short delay
+    // window.addEventListener("load", () => {
+    //   // Hide overlay
+    //   const overlay = document.getElementById("startOverlay");
+    //   if (overlay) overlay.style.display = "none";
+
+    //   // Give the browser a short time to prepare media
+    //   setTimeout(() => {
+    //     startExperience();
+    //   }, 1000);
+    // });
+
+    document.getElementById("startOverlay").addEventListener("click", startExperience);
+    document.body.addEventListener("keydown", e => {
+      if (e.code === "Space") startExperience();
+    }, { once: true });
+  </script>
+
+</body>
+
+</html>
